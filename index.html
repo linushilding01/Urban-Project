@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Urban Management | Digital Twin</title>
+
+  <link rel="stylesheet" href="https://js.arcgis.com/4.29/esri/themes/light/main.css">
+  <script src="https://js.arcgis.com/4.29/"></script>
+
+  <style>
+    :root {
+      --header-bg: #ffffff;
+      --sidebar-bg: #ffffff;
+      --text: #1e293b;
+      --accent: #0284c7;
+      --border: #e2e8f0;
+    }
+
+    html, body { margin: 0; padding: 0; height: 100%; width: 100%; font-family: 'Segoe UI', sans-serif; background: #f1f5f9; color: var(--text); overflow: hidden; }
+
+    header {
+      height: 60px;
+      background: var(--header-bg);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 30px;
+      border-bottom: 2px solid var(--border);
+      z-index: 100;
+    }
+
+    .logo { font-weight: 800; font-size: 1.1rem; color: #000; text-transform: uppercase; letter-spacing: 1px; }
+    #weather-info { font-size: 0.8rem; color: var(--accent); font-weight: 700; }
+
+    #main-wrapper { display: flex; height: calc(100% - 60px); width: 100%; }
+    #viewDiv { flex: 1; height: 100%; background: #e5e7eb; }
+
+    #sidebar {
+      width: 300px;
+      background: var(--sidebar-bg);
+      border-left: 2px solid var(--border);
+      padding: 25px;
+      display: flex;
+      flex-direction: column;
+      gap: 25px;
+      box-shadow: -2px 0 10px rgba(0,0,0,0.05);
+    }
+
+    h3 { font-size: 0.8rem; text-transform: uppercase; color: #64748b; margin: 0; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+    .control-item { display: flex; align-items: center; justify-content: space-between; font-size: 0.9rem; font-weight: 500; margin-top: 10px; }
+
+    .switch { position: relative; width: 34px; height: 20px; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #cbd5e1; transition: .4s; border-radius: 20px; }
+    .slider:before { position: absolute; content: ""; height: 14px; width: 14px; left: 3px; bottom: 3px; background-color: white; transition: .4s; border-radius: 50%; }
+    input:checked + .slider { background-color: var(--accent); }
+    input:checked + .slider:before { transform: translateX(14px); }
+
+    .btn-main { width: 100%; padding: 12px; background: #0f172a; color: white; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; }
+    .legend { background: #f8fafc; border: 1px solid var(--border); padding: 15px; border-radius: 8px; }
+    .legend-row { display: flex; align-items: center; gap: 10px; font-size: 0.8rem; margin-bottom: 5px; }
+    .box { width: 14px; height: 14px; border-radius: 3px; }
+    
+    .playground-icon-legend {
+      width: 18px;
+      height: 18px;
+      background-image: url('https://static.arcgis.com/images/Symbols/OutdoorRecreation/Playground.png');
+      background-size: contain;
+      background-repeat: no-repeat;
+    }
+  </style>
+</head>
+
+<body>
+
+<header>
+  <div class="logo">Urban Management</div>
+  <div class="location-box">
+    <div style="font-size: 0.9rem; font-weight: 700;">Jönköping, Sweden</div>
+    <div id="weather-info">Laddar väder...</div>
+  </div>
+</header>
+
+<div id="main-wrapper">
+  <div id="viewDiv"></div>
+
+  <div id="sidebar">
+    <section>
+      <h3>Kameravy</h3>
+      <button id="toggleMode" class="btn-main">Växla till 2D-vy</button>
+    </section>
+
+    <section>
+      <h3>Kartlager</h3>
+      <div class="control-item">
+        <span>Gånganalys (Öxnehaga)</span>
+        <label class="switch"><input type="checkbox" id="layerZones" checked><span class="slider"></span></label>
+      </div>
+      <div class="control-item">
+        <span>Lekplatser</span>
+        <label class="switch"><input type="checkbox" id="layerPlaygrounds" checked><span class="slider"></span></label>
+      </div>
+    </section>
+
+    <section>
+      <h3>Teckenförklaring</h3>
+      <div class="legend">
+        <div class="legend-row"><div class="box" style="background: rgba(74, 222, 128, 0.7);"></div> 0 - 5 minuter</div>
+        <div class="legend-row"><div class="box" style="background: rgba(250, 204, 21, 0.7);"></div> 5 - 10 minuter</div>
+        <div class="legend-row"><div class="box" style="background: rgba(248, 113, 113, 0.7);"></div> 10 - 15 minuter</div>
+        <div class="legend-row" style="margin-top: 10px;">
+          <div class="playground-icon-legend"></div> 
+          <span>Lekplatser</span>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+  require([
+    "esri/Map",
+    "esri/views/SceneView",
+    "esri/layers/GeoJSONLayer",
+    "esri/core/reactiveUtils"
+  ], function(Map, SceneView, GeoJSONLayer, reactiveUtils) {
+
+    // Gånganalys
+    const geojsonLayer = new GeoJSONLayer({
+      url: "https://raw.githubusercontent.com/jacobm0810-collab/urban-viewer/main/Polygons_FeaturesToJSON.geojson",
+      renderer: {
+        type: "unique-value",
+        field: "Name",
+        uniqueValueInfos: [
+          { value: "0 - 5", symbol: { type: "simple-fill", color: [74, 222, 128, 0.6], outline: { color: "white", width: 1 } } },
+          { value: "5 - 10", symbol: { type: "simple-fill", color: [250, 204, 21, 0.6], outline: { color: "white", width: 1 } } },
+          { value: "10 - 15", symbol: { type: "simple-fill", color: [248, 113, 113, 0.6], outline: { color: "white", width: 1 } } }
+        ]
+      }
+    });
+
+    // Lekplatser - Uppdaterad URL med rätt filnamn från din GitHub
+    const playgroundLayer = new GeoJSONLayer({
+      url: "https://raw.githubusercontent.com/jacobm0810-collab/urban-viewer/main/Polygons_FeaturesToJSONlekparkNYAA.geojson.geojson",
+      renderer: {
+        type: "simple",
+        symbol: {
+          type: "picture-marker",
+          url: "https://static.arcgis.com/images/Symbols/OutdoorRecreation/Playground.png",
+          width: "22px",
+          height: "22px"
+        }
+      }
+    });
+
+    const map = new Map({
+      basemap: "hybrid",
+      ground: "world-elevation",
+      layers: [geojsonLayer, playgroundLayer]
+    });
+
+    const view = new SceneView({
+      container: "viewDiv",
+      map: map,
+      camera: { position: { longitude: 14.261, latitude: 57.772, z: 1200 }, tilt: 50 }
+    });
+
+    // Lagerkontroller
+    document.getElementById("layerZones").addEventListener("change", (e) => { geojsonLayer.visible = e.target.checked; });
+    document.getElementById("layerPlaygrounds").addEventListener("change", (e) => { playgroundLayer.visible = e.target.checked; });
+
+    // 2D/3D knapp
+    let is3D = true;
+    document.getElementById("toggleMode").addEventListener("click", function() {
+      if (is3D) { view.goTo({ tilt: 0 }); this.innerText = "Växla till 3D-vy"; } 
+      else { view.goTo({ tilt: 50 }); this.innerText = "Växla till 2D-vy"; }
+      is3D = !is3D;
+    });
+  });
+</script>
+</body>
+</html>
